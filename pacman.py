@@ -4,6 +4,7 @@ from board import boards
 import pygame
 import math
 from game_capture.game_state import GameStateCapture
+import random
 
 pygame.init()
 
@@ -74,6 +75,73 @@ game_over = False
 game_won = False
 game_paused = False
 
+
+llm_responses = [
+    "GPT-4: The capital of France is Paris.",
+    "Claude: Paris is the capital city of France.",
+    "Gemini: France's capital is Paris.",
+    "Mistral: The capital of France is known as Paris.",
+    "GPT-4: In addition to being the capital of France, Paris is a major cultural and economic center in Europe.",
+    "Claude: The Seine River flows through Paris, adding to its charm and historical significance."
+]
+
+dummy_llm_messages = [
+    "GPT-4: Sure, here's an example response.",
+    "Claude: I believe that's correct.",
+    "Gemini: Let me summarize that for you.",
+    "Mistral: Here's the breakdown of your request.",
+    "GPT-4: Yes, Paris is the capital of France.",
+]
+
+LLM_PANEL_X = WIDTH + 100
+LLM_PANEL_WIDTH = 900
+LLM_PANEL_HEIGHT = HEIGHT
+total_content_height = 0
+
+def wrap_text(text, font, max_width):
+    words = text.split(' ')
+    lines = []
+    current_line = words[0]
+
+    for word in words[1:]:
+        test_line = current_line + ' ' + word
+        if font.size(test_line)[0] <= max_width:
+            current_line = test_line
+        else:
+            lines.append(current_line)
+            current_line = word
+
+    lines.append(current_line)
+    return lines
+
+# ฟังก์ชันแสดงข้อความ LLMs ด้านขวา
+def render_llm_responses_on_side(screen, responses, font, start_x, panel_width, panel_height, scroll_offset=0):
+    y = panel_height - 20 - scroll_offset  # เริ่มจากด้านล่างสุด
+    margin = 20
+    padding = 12
+    max_width = panel_width - 2 * margin
+
+    pygame.draw.rect(screen, (245, 245, 250), (start_x, 0, panel_width, panel_height))
+
+    for response in responses[::-1]:  # แสดงข้อความใหม่ก่อน
+        wrapped = wrap_text(response, font, max_width - 2 * padding)
+        box_height = len(wrapped) * font.get_linesize() + 2 * padding
+
+        box_rect = pygame.Rect(start_x + margin, y - box_height, max_width, box_height)
+        pygame.draw.rect(screen, (230, 230, 240), box_rect, border_radius=10)
+
+        text_y = y - box_height + padding
+        for line in wrapped:
+            text_surface = font.render(line.strip(), True, (0, 0, 0))
+            screen.blit(text_surface, (start_x + margin + padding, text_y))
+            text_y += font.get_linesize()
+
+        y -= (box_height + 15)  # ย้ายขึ้นเมื่อแสดงข้อความเสร็จ
+
+    return y  # ส่งคืนความสูงทั้งหมดของข้อความ
+
+scroll_offset = 0
+auto_scroll = True  # ใช้ auto-scroll ตอนมีข้อความใหม่
 
 class Ghost:
     def __init__(self, x_coord, y_coord, target, speed, img, direct, dead, box, id):
@@ -1230,6 +1298,11 @@ while run:
                 direction_command = direction
             if event.key == pygame.K_DOWN and direction_command == 3:
                 direction_command = direction
+            if event.key == pygame.K_SPACE:
+                new_message = random.choice(dummy_llm_messages)
+                llm_responses.append(new_message)
+                auto_scroll = True
+                new_message_added = True 
 
     # Check if it's time to capture and pause
     current_time = pygame.time.get_ticks()
@@ -1245,8 +1318,27 @@ while run:
         # screen.blit(game_state['state_surface'], (WIDTH + 10, 0))
         captured_image = game_state['state_surface']
         last_capture_time = current_time
-    if captured_image:
-        screen.blit(captured_image, (WIDTH + 100, 0))
+    content_height = render_llm_responses_on_side(
+        screen, llm_responses, font,
+        WIDTH + 100, 1020, HEIGHT,  # ปรับตำแหน่งของ LLM Panel
+        scroll_offset=scroll_offset
+    )
+
+    # คำนวณ max_scroll (ให้ scroll เลื่อนไปสุดได้)
+    max_scroll = max(0, content_height - HEIGHT)
+
+    # ถ้าเปิด auto-scroll → เลื่อนให้ถึงล่างสุด
+    if auto_scroll:
+        scroll_offset = max_scroll
+
+    # ป้องกันไม่ให้ scroll_offset เกินขอบล่าง
+    scroll_offset = max(0, min(scroll_offset, max_scroll))
+
+    # หยุดการ auto-scroll ถ้าเราถึงล่างสุดแล้ว
+    if scroll_offset >= max_scroll:
+        auto_scroll = False
+    # if captured_image:
+        # screen.blit(captured_image, (WIDTH + 100, 0))
 
     if not game_paused:
         if direction_command == 0 and turns_allowed[0]:
