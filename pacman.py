@@ -5,7 +5,30 @@ import pygame
 import math
 from game_capture.game_state import GameStateCapture
 import random
+import os
+from dotenv import load_dotenv
 
+from PIL import Image
+import io
+
+from google import genai
+from google.genai.types import HttpOptions
+
+load_dotenv()
+project_id = os.getenv('GOOGLE_CLOUD_PROJECT')
+location = os.getenv('GOOGLE_CLOUD_LOCATION')
+
+# os.environ["GOOGLE_CLOUD_PROJECT"] = project_id
+# os.environ["GOOGLE_CLOUD_LOCATION"] = location
+# os.environ["GOOGLE_GENAI_USE_VERTEXAI"] = True
+
+client = genai.Client(
+  vertexai=True, project=project_id, location=location,
+)
+model = "gemini-2.0-flash-001"
+prompt = """
+What is this image about? outpust should be only text not image or emoji.
+"""
 pygame.init()
 
 WIDTH = 900
@@ -14,7 +37,8 @@ HEIGHT = 950
 screen = pygame.display.set_mode([WIDTH+1020, HEIGHT])
 timer = pygame.time.Clock()
 fps = 60
-font = pygame.font.Font('freesansbold.ttf', 20)
+font = pygame.font.Font('fonts/NotoSans-Regular.ttf', 20)
+
 level = copy.deepcopy(boards)
 color = 'blue'
 PI = math.pi
@@ -76,14 +100,18 @@ game_won = False
 game_paused = False
 
 
-llm_responses = [
-    "GPT-4: The capital of France is Paris.",
-    "Claude: Paris is the capital city of France.",
-    "Gemini: France's capital is Paris.",
-    "Mistral: The capital of France is known as Paris.",
-    "GPT-4: In addition to being the capital of France, Paris is a major cultural and economic center in Europe.",
-    "Claude: The Seine River flows through Paris, adding to its charm and historical significance."
-]
+
+
+
+# llm_responses = [
+#     "GPT-4: The capital of France is Paris.",
+#     "Claude: Paris is the capital city of France.",
+#     "Gemini: France's capital is Paris.",
+#     "Mistral: The capital of France is known as Paris.",
+#     "GPT-4: In addition to being the capital of France, Paris is a major cultural and economic center in Europe.",
+#     "Claude: The Seine River flows through Paris, adding to its charm and historical significance."
+# ]
+llm_responses = []
 
 dummy_llm_messages = [
     "GPT-4: Sure, here's an example response.",
@@ -124,10 +152,11 @@ def render_llm_responses_on_side(screen, responses, font, start_x, panel_width, 
     pygame.draw.rect(screen, (245, 245, 250), (start_x, 0, panel_width, panel_height))
 
     for response in responses[::-1]:  # แสดงข้อความใหม่ก่อน
-        wrapped = wrap_text(response, font, max_width - 2 * padding)
+        # wrapped = wrap_text(response, font, max_width - 2 * padding)
+        wrapped = wrap_text(response, font, 900)
         box_height = len(wrapped) * font.get_linesize() + 2 * padding
 
-        box_rect = pygame.Rect(start_x + margin, y - box_height, max_width, box_height)
+        box_rect = pygame.Rect(start_x + margin, y - box_height, 900, box_height)
         pygame.draw.rect(screen, (230, 230, 240), box_rect, border_radius=10)
 
         text_y = y - box_height + padding
@@ -1318,6 +1347,20 @@ while run:
         # screen.blit(game_state['state_surface'], (WIDTH + 10, 0))
         captured_image = game_state['state_surface']
         last_capture_time = current_time
+        img = Image.open("game_capture/current_state.png")
+        # captured_image_file = client.files.upload(file="game_capture/current_state.png")
+        response = client.models.generate_content(
+        model=model,
+        contents=[
+            img,
+            prompt,
+        ],
+        )
+        llm_responses.append(response.text)
+        auto_scroll = True
+        new_message_added = True
+        # game_paused = False
+
     content_height = render_llm_responses_on_side(
         screen, llm_responses, font,
         WIDTH + 100, 1020, HEIGHT,  # ปรับตำแหน่งของ LLM Panel
