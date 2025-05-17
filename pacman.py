@@ -14,6 +14,8 @@ import io
 from google import genai
 from google.genai.types import HttpOptions
 
+import re
+
 load_dotenv()
 project_id = os.getenv('GOOGLE_CLOUD_PROJECT')
 location = os.getenv('GOOGLE_CLOUD_LOCATION')
@@ -25,9 +27,40 @@ location = os.getenv('GOOGLE_CLOUD_LOCATION')
 client = genai.Client(
   vertexai=True, project=project_id, location=location,
 )
-model = "gemini-2.0-flash-001"
+# model = "gemini-2.0-flash-001"
+model = "gemini-2.5-flash-preview-04-17"
+
 prompt = """
-What is this image about? outpust should be only text not image or emoji.
+You are a Pac-Man game assistant. Your ONLY job is to analyze this screenshot and recommend the safest direction for Pac-Man to move next.
+
+GAME ELEMENTS:
+- Pac-Man: Yellow circular character with a mouth (may appear as yellow)
+- Ghosts: Character-shaped entities in different colors (red, pink, blue, orange, or cyan)
+- Regular pellets: Small white dots throughout the maze
+- Power pellets: Large white dots (only a few in the maze)
+- Maze walls: Blue lines that Pac-Man cannot cross
+
+CRITICAL RULES:
+1. NEVER recommend moving towards a nearby ghost
+2. NEVER recommend moving into a wall
+3. Prioritize safety over collecting pellets
+4. Choose directions with available paths
+
+SIMPLIFIED ANALYSIS STEPS:
+1. Locate Pac-Man in the maze
+2. Identify which directions are open paths (not walls)
+3. Check if any ghosts are in those directions
+4. Avoid directions with ghosts nearby
+5. Prefer directions with pellets when safe it can be UP, DOWN, LEFT,RIGHT
+
+Respond using ONLY this exact XML format:
+
+<pac_analysis>
+  <move> UP|DOWN|LEFT|RIGHT </move>
+  <reasoning>Brief explanation of why this is the safest move</reasoning>
+</pac_analysis>
+
+Focus on simplicity and safety. Just recommend the SINGLE best direction for Pac-Man's next move.
 """
 pygame.init()
 
@@ -43,10 +76,11 @@ level = copy.deepcopy(boards)
 color = 'blue'
 PI = math.pi
 captured_image = None
+move_text = None
 
 # Initialize game state capture and timer
 game_state_capture = GameStateCapture(screen, WIDTH, HEIGHT)
-capture_interval = 7000  # 7 seconds in milliseconds
+capture_interval = 5000# 5 seconds in milliseconds
 last_capture_time = pygame.time.get_ticks()
 player_images = []
 for i in range(1, 5):
@@ -153,7 +187,7 @@ def render_llm_responses_on_side(screen, responses, font, start_x, panel_width, 
 
     for response in responses[::-1]:  # แสดงข้อความใหม่ก่อน
         # wrapped = wrap_text(response, font, max_width - 2 * padding)
-        wrapped = wrap_text(response, font, 900)
+        wrapped = wrap_text(response, font, 600)
         box_height = len(wrapped) * font.get_linesize() + 2 * padding
 
         box_rect = pygame.Rect(start_x + margin, y - box_height, 900, box_height)
@@ -1276,14 +1310,14 @@ while run:
         if event.type == pygame.QUIT:
             run = False
         if event.type == pygame.KEYDOWN:
-            if event.key == pygame.K_RIGHT and not game_paused:
-                direction_command = 0
-            if event.key == pygame.K_LEFT and not game_paused:
-                direction_command = 1
-            if event.key == pygame.K_UP and not game_paused:
-                direction_command = 2
-            if event.key == pygame.K_DOWN and not game_paused:
-                direction_command = 3
+            # if event.key == pygame.K_RIGHT and not game_paused:
+            #     direction_command = 0
+            # if event.key == pygame.K_LEFT and not game_paused:
+            #     direction_command = 1
+            # if event.key == pygame.K_UP and not game_paused:
+            #     direction_command = 2
+            # if event.key == pygame.K_DOWN and not game_paused:
+            #     direction_command = 3
             if event.key == pygame.K_p and not game_over and not game_won:
                 game_paused = not game_paused
             if event.key == pygame.K_SPACE and (game_over or game_won):
@@ -1319,14 +1353,14 @@ while run:
                 game_won = False
 
         if event.type == pygame.KEYUP:
-            if event.key == pygame.K_RIGHT and direction_command == 0:
-                direction_command = direction
-            if event.key == pygame.K_LEFT and direction_command == 1:
-                direction_command = direction
-            if event.key == pygame.K_UP and direction_command == 2:
-                direction_command = direction
-            if event.key == pygame.K_DOWN and direction_command == 3:
-                direction_command = direction
+            # if event.key == pygame.K_RIGHT and direction_command == 0:
+            #     direction_command = direction
+            # if event.key == pygame.K_LEFT and direction_command == 1:
+            #     direction_command = direction
+            # if event.key == pygame.K_UP and direction_command == 2:
+            #     direction_command = direction
+            # if event.key == pygame.K_DOWN and direction_command == 3:
+            #     direction_command = direction
             if event.key == pygame.K_SPACE:
                 new_message = random.choice(dummy_llm_messages)
                 llm_responses.append(new_message)
@@ -1356,9 +1390,14 @@ while run:
             prompt,
         ],
         )
+        response_text = response.text
+        move_text = re.search(r'<move>(.*?)</move>', response_text)
+
+
         llm_responses.append(response.text)
         auto_scroll = True
         new_message_added = True
+        last_capture_time = pygame.time.get_ticks()
         # game_paused = False
 
     content_height = render_llm_responses_on_side(
@@ -1382,17 +1421,29 @@ while run:
         auto_scroll = False
     # if captured_image:
         # screen.blit(captured_image, (WIDTH + 100, 0))
-
+    game_paused = False
     if not game_paused:
-        if direction_command == 0 and turns_allowed[0]:
-            direction = 0
-        if direction_command == 1 and turns_allowed[1]:
-            direction = 1
-        if direction_command == 2 and turns_allowed[2]:
-            direction = 2
-        if direction_command == 3 and turns_allowed[3]:
-            direction = 3
+        # if direction_command == 0 and turns_allowed[0]:
+        #     direction = 0
+        # if direction_command == 1 and turns_allowed[1]:
+        #     direction = 1
+        # if direction_command == 2 and turns_allowed[2]:
+        #     direction = 2
+        # if direction_command == 3 and turns_allowed[3]:
+        #     direction = 3
 
+        if move_text:
+            move_command = move_text.group(1).strip().lower()
+            print(move_command)
+            if move_command == 'right' and turns_allowed[0]:
+                direction = 0
+            elif move_command == 'left' and turns_allowed[1]:
+                direction = 1
+            elif move_command == 'up' and turns_allowed[2]:
+                direction = 2
+            elif move_command == 'down' and turns_allowed[3]:
+                direction = 3
+            # move_text = None
         if player_x > 900:
             player_x = -47
         elif player_x < -50:
